@@ -33,7 +33,7 @@ def process_odt_file(file):
     text_content = pypandoc.convert_file(temp_input_file.name, 'plain', format='odt')
     
     
-    redacted_text = redact_text(text_content.encode('utf-8'))
+    redacted_text = redact_text(text_content)
     
     
     temp_output_file = tempfile.NamedTemporaryFile(delete=False, suffix='.odt')
@@ -53,7 +53,7 @@ def process_html_file(file):
     file.save(temp_input_file.name)  
 
     text_content = pypandoc.convert_file(temp_input_file.name, 'plain', format='html')
-    redacted_text = redact_text(text_content.encode('utf-8'))
+    redacted_text = redact_text(text_content)
 
     temp_output_file = tempfile.NamedTemporaryFile(delete=False, suffix='.html')
     temp_output_file.write(redacted_text.encode('utf-8'))
@@ -71,7 +71,7 @@ def process_md_file(file):
     file.save(temp_input_file.name)
 
     text_content = pypandoc.convert_file(temp_input_file.name, 'plain', format='md')
-    redacted_text = redact_text(text_content.encode('utf-8'))
+    redacted_text = redact_text(text_content)
 
     temp_output_file = tempfile.NamedTemporaryFile(delete=False, suffix='.md')
     temp_output_file.write(redacted_text.encode('utf-8'))
@@ -89,7 +89,7 @@ def process_epub_file(file):
     file.save(temp_input_file.name)
 
     text_content = pypandoc.convert_file(temp_input_file.name, 'plain', format='epub')
-    redacted_text = redact_text(text_content.encode('utf-8'))
+    redacted_text = redact_text(text_content)
 
     temp_output_file = tempfile.NamedTemporaryFile(delete=False, suffix='.epub')
     temp_output_file.write(redacted_text.encode('utf-8'))
@@ -107,7 +107,7 @@ def process_rtf_file(file):
     file.save(temp_input_file.name)
 
     text_content = pypandoc.convert_file(temp_input_file.name, 'plain', format='rtf')
-    redacted_text = redact_text(text_content.encode('utf-8'))
+    redacted_text = redact_text(text_content)
 
     temp_output_file = tempfile.NamedTemporaryFile(delete=False, suffix='.rtf')
     temp_output_file.write(redacted_text.encode('utf-8'))

@@ -24,7 +24,7 @@ def process_pdf_file(file, redact_ocr, redact_meta, redact_face, redact_license_
             text = page.get_text("text")
 
             
-            redacted_text = redact_text(text.encode('utf-8')).decode('utf-8')
+            redacted_text = redact_text(text)
 
             
             redacted_page = redacted_pdf.new_page(width=page.rect.width, height=page.rect.height)
