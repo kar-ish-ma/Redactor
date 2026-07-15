@@ -1,10 +1,11 @@
 from flask import Flask, render_template, request, send_file, redirect, url_for
 from services.txt import redact_text
-from services.img import process_image
+from services.img import process_image, count_regions
 from services.docx import process_docx_file
 from services.pdf import process_pdf_file
 from services.others import process_other_file
 import os
+import shutil
 import tempfile
 from werkzeug.utils import secure_filename
 import uuid
@@ -17,12 +18,12 @@ app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024
 # Ensure upload folder exists
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 
-def get_detection_counts():
+def text_only_counts(count):
     return {
-        'signatures_detected': 2,
-        'faces_detected': 1,
-        'plates_detected': 1,
-        'text_detected': 3,
+        'signatures_detected': 0,
+        'faces_detected': 0,
+        'plates_detected': 0,
+        'text_detected': count,
         'nsfw_detected': 0
     }
 
@@ -38,6 +39,28 @@ def calculate_threat_level(detection_counts):
         return 75
     else:
         return 95
+
+def build_base_data(security_level, detection_counts):
+    return {
+        'scan_id': f"CYBER-{uuid.uuid4().hex[:8].upper()}",
+        'timestamp': datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        'files_processed': 1,
+        'sensitive_found': sum(detection_counts.values()),
+        'redacted_count': sum(detection_counts.values()),
+        'success_rate': 100,
+        'threat_level': calculate_threat_level(detection_counts),
+        'signatures_detected': detection_counts['signatures_detected'],
+        'faces_detected': detection_counts['faces_detected'],
+        'plates_detected': detection_counts['plates_detected'],
+        'text_detected': detection_counts['text_detected'],
+        'nsfw_detected': detection_counts['nsfw_detected'],
+        'signatures_redacted': detection_counts['signatures_detected'],
+        'faces_redacted': detection_counts['faces_detected'],
+        'plates_redacted': detection_counts['plates_detected'],
+        'text_redacted': detection_counts['text_detected'],
+        'nsfw_redacted': detection_counts['nsfw_detected'],
+        'security_level': security_level
+    }
 
 @app.route('/', methods=['GET', 'POST'])
 def index():
@@ -87,62 +110,40 @@ def upload_file():
         file.save(upload_path)
         print(f"💾 File saved: {upload_path}")
 
-        # Get detection data
-        detection_counts = get_detection_counts()
-        threat_level = calculate_threat_level(detection_counts)
-        
-        # Prepare template data
-        base_data = {
-            'scan_id': f"CYBER-{uuid.uuid4().hex[:8].upper()}",
-            'timestamp': datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            'files_processed': 1,
-            'sensitive_found': sum(detection_counts.values()),
-            'redacted_count': sum(detection_counts.values()),
-            'success_rate': 100,
-            'threat_level': threat_level,
-            'signatures_detected': detection_counts['signatures_detected'],
-            'faces_detected': detection_counts['faces_detected'],
-            'plates_detected': detection_counts['plates_detected'],
-            'text_detected': detection_counts['text_detected'],
-            'nsfw_detected': detection_counts['nsfw_detected'],
-            'signatures_redacted': detection_counts['signatures_detected'],
-            'faces_redacted': detection_counts['faces_detected'],
-            'plates_redacted': detection_counts['plates_detected'],
-            'text_redacted': detection_counts['text_detected'],
-            'nsfw_redacted': detection_counts['nsfw_detected'],
-            'security_level': security_level
-        }
-
         # Process based on file type
         if file_ext == '.txt':
             print("📝 Processing text file...")
             with open(upload_path, 'r', encoding='utf-8') as f:
                 original_text = f.read()
-            redacted_text = redact_text(original_text)
-            
+            redacted_text, text_count = redact_text(original_text)
+            detection_counts = text_only_counts(text_count)
+            base_data = build_base_data(security_level, detection_counts)
+
             file_results = [{
                 'name': filename,
                 'type': 'text',
                 'extension': 'TXT',
                 'status': 'secure',
-                'sensitive_count': detection_counts['text_detected'],
+                'sensitive_count': sum(detection_counts.values()),
                 'download_url': f'/download/{filename}'
             }]
-            
-            return render_template('result.html', 
-                                 redacted_text=redacted_text, 
+
+            return render_template('result.html',
+                                 redacted_text=redacted_text,
                                  original_text=original_text,
                                  processed_files=file_results,
                                  **base_data)
-        
+
         elif file_ext in ['.png', '.jpg', '.jpeg']:
             print("🖼️ Processing image file...")
             final_image_path, region_info = process_image(
-                upload_path, redact_ocr, redact_meta, redact_face, 
+                upload_path, redact_ocr, redact_meta, redact_face,
                 redact_license_plate, redact_signature, redact_nsfw, is_document
             )
             final_image_name = os.path.basename(final_image_path)
-            
+            detection_counts = count_regions(region_info)
+            base_data = build_base_data(security_level, detection_counts)
+
             file_results = [{
                 'name': filename,
                 'type': 'image',
@@ -151,52 +152,72 @@ def upload_file():
                 'sensitive_count': sum(detection_counts.values()),
                 'download_url': f'/download/{final_image_name}'
             }]
-            
+
             print("✅ Rendering results page...")
-            return render_template('result.html', 
-                                 image_name=final_image_name, 
+            return render_template('result.html',
+                                 image_name=final_image_name,
                                  image_path=final_image_path,
                                  processed_files=file_results,
                                  **base_data)
 
         elif file_ext == '.docx':
             print("📄 Processing DOCX file...")
-            # Add your DOCX processing here
-            return render_template('result.html', 
+            redacted_path, detection_counts = process_docx_file(
+                upload_path, redact_ocr, redact_meta, redact_face,
+                redact_license_plate, redact_signature, redact_nsfw, is_document
+            )
+            output_filename = f"redacted_{filename}"
+            shutil.move(redacted_path, os.path.join(app.config['UPLOAD_FOLDER'], output_filename))
+            base_data = build_base_data(security_level, detection_counts)
+
+            return render_template('result.html',
                                  processed_files=[{
                                      'name': filename,
-                                     'type': 'word', 
+                                     'type': 'word',
                                      'extension': 'DOCX',
                                      'status': 'secure',
-                                     'sensitive_count': 0,
-                                     'download_url': f'/download/{filename}'
+                                     'sensitive_count': sum(detection_counts.values()),
+                                     'download_url': f'/download/{output_filename}'
                                  }],
                                  **base_data)
 
         elif file_ext == '.pdf':
             print("📄 Processing PDF file...")
-            # Add your PDF processing here  
+            redacted_path, detection_counts = process_pdf_file(
+                upload_path, redact_ocr, redact_meta, redact_face,
+                redact_license_plate, redact_signature, redact_nsfw, is_document
+            )
+            output_filename = f"redacted_{filename}"
+            shutil.move(redacted_path, os.path.join(app.config['UPLOAD_FOLDER'], output_filename))
+            base_data = build_base_data(security_level, detection_counts)
+
             return render_template('result.html',
                                  processed_files=[{
                                      'name': filename,
                                      'type': 'pdf',
                                      'extension': 'PDF',
                                      'status': 'secure',
-                                     'sensitive_count': 0,
-                                     'download_url': f'/download/{filename}'
+                                     'sensitive_count': sum(detection_counts.values()),
+                                     'download_url': f'/download/{output_filename}'
                                  }],
                                  **base_data)
 
         else:
             print("📎 Processing other file...")
+            redacted_path, text_count = process_other_file(upload_path, file_ext)
+            output_filename = f"redacted_{filename}"
+            shutil.move(redacted_path, os.path.join(app.config['UPLOAD_FOLDER'], output_filename))
+            detection_counts = text_only_counts(text_count)
+            base_data = build_base_data(security_level, detection_counts)
+
             return render_template('result.html',
                                  processed_files=[{
                                      'name': filename,
                                      'type': 'file',
                                      'extension': file_ext[1:].upper(),
-                                     'status': 'secure', 
-                                     'sensitive_count': 0,
-                                     'download_url': f'/download/{filename}'
+                                     'status': 'secure',
+                                     'sensitive_count': sum(detection_counts.values()),
+                                     'download_url': f'/download/{output_filename}'
                                  }],
                                  **base_data)
 

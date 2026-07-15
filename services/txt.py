@@ -4,10 +4,10 @@ def redact_text(text):
     print("Original Text (before redaction):", text)  # Debug statement
 
     # Apply redaction
-    redacted_text = apply_direct_redaction(text)
+    redacted_text, count = apply_direct_redaction(text)
     print("Redacted Text (after redaction):", redacted_text)  # Debug statement
 
-    return redacted_text
+    return redacted_text, count
 
 def apply_direct_redaction(text):
     # Define patterns for all levels
@@ -25,6 +25,8 @@ def apply_direct_redaction(text):
         r'(?i)(vehicle\s?(no|number):?\s*)(.*)': '[REDACTED]',
         r'(?i)(credit\s?card\s?number:?\s*)(.*)': '[REDACTED]',
     }
+    total_count = 0
     for pattern, replacement in patterns.items():
-        text = re.sub(pattern, replacement, text)
-    return text
+        text, count = re.subn(pattern, replacement, text)
+        total_count += count
+    return text, total_count

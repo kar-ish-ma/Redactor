@@ -83,18 +83,31 @@ def encrypt_region(image_path, x, y, w, h, key, output_path):
     return output_path
 
 
-def decrypt_region(image_path, x, y, w, h, key, output_path):
-    return encrypt_region(image_path, x, y, w, h, key, output_path) 
-
-def process_image(file_path, redact_ocr, redact_meta, redact_face, redact_license_plate, redact_signature, redact_nsfw, is_document):
-    detection_counts = {
+def count_regions(region_info):
+    """Turn a list of {"category": ..., "region": ...} dicts (as produced by
+    process_image and aggregated by process_docx_file/process_pdf_file) into
+    a detection-counts dict keyed the same way as calculate_threat_level expects.
+    """
+    counts = {
         'signatures_detected': 0,
         'faces_detected': 0,
         'plates_detected': 0,
         'text_detected': 0,
         'nsfw_detected': 0
     }
-    
+    category_to_key = {
+        'face': 'faces_detected',
+        'signature': 'signatures_detected',
+        'license_plate': 'plates_detected',
+        'ocr_text': 'text_detected',
+    }
+    for region in region_info:
+        key = category_to_key.get(region.get('category'))
+        if key:
+            counts[key] += 1
+    return counts
+
+def process_image(file_path, redact_ocr, redact_meta, redact_face, redact_license_plate, redact_signature, redact_nsfw, is_document):
     if redact_meta:
         no_metadata_path = os.path.splitext(file_path)[0] + '_no_metadata' + os.path.splitext(file_path)[1]
         remove_metadata(file_path, no_metadata_path)
@@ -108,7 +121,6 @@ def process_image(file_path, redact_ocr, redact_meta, redact_face, redact_licens
     # Face Detection
     if redact_face:
         face_boxes = detect_faces(no_metadata_path)
-        detection_counts['faces_detected'] = len(face_boxes)
         blur_regions.extend(face_boxes)
         for (x, y, w, h) in face_boxes:
             region_info.append({
@@ -122,7 +134,6 @@ def process_image(file_path, redact_ocr, redact_meta, redact_face, redact_licens
             signature_boxes = detect_signatures_doc(no_metadata_path)
         else:
             signature_boxes = detect_signatures(no_metadata_path)
-        detection_counts['signatures_detected'] = len(signature_boxes)
         blur_regions.extend(signature_boxes)
         for (x, y, w, h) in signature_boxes:
             region_info.append({
@@ -133,7 +144,6 @@ def process_image(file_path, redact_ocr, redact_meta, redact_face, redact_licens
     # License Plate Detection
     if redact_license_plate and not is_document:
         license_plate_boxes = detect_license_plates(no_metadata_path)
-        detection_counts['plates_detected'] = len(license_plate_boxes)
         blur_regions.extend(license_plate_boxes)
         for (x, y, w, h) in license_plate_boxes:
             region_info.append({
@@ -144,7 +154,6 @@ def process_image(file_path, redact_ocr, redact_meta, redact_face, redact_licens
     # OCR Text Detection
     if redact_ocr:
         text_boxes = detect_text_with_ocr(no_metadata_path)
-        detection_counts['text_detected'] = len(text_boxes)
         blur_regions.extend(text_boxes)
         for (x, y, w, h) in text_boxes:
             region_info.append({

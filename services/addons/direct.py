@@ -16,7 +16,10 @@ patterns = {
 }
 
 def apply_direct_redaction(text):
+    total_count = 0
     for pattern, replacement in patterns.items():
-        text = re.sub(pattern, replacement, text)
-    text = redact_patterns(text)
-    return text
+        text, count = re.subn(pattern, replacement, text)
+        total_count += count
+    text, count = redact_patterns(text)
+    total_count += count
+    return text, total_count
