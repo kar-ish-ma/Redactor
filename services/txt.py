@@ -1,8 +1,6 @@
 import re
 
-def redact_text(file):
-    # Read the file content
-    text = file.read().decode('utf-8')
+def redact_text(text):
     print("Original Text (before redaction):", text)  # Debug statement
 
     # Apply redaction
