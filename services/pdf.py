@@ -4,7 +4,7 @@ import os
 from services.txt import redact_text
 from services.img import process_image
 
-def process_pdf_file(file):
+def process_pdf_file(file, redact_ocr, redact_meta, redact_face, redact_license_plate, redact_signature, redact_nsfw, is_document):
     """
     Process a PDF file: redact text, process images, and return the path to the redacted file.
     """
@@ -44,7 +44,10 @@ def process_pdf_file(file):
                     temp_img_file.flush()  
 
                 
-                processed_img_path = process_image(temp_img_file.name)
+                processed_img_path, _ = process_image(
+                    temp_img_file.name, redact_ocr, redact_meta, redact_face,
+                    redact_license_plate, redact_signature, redact_nsfw, is_document
+                )
                 
                 
                 if not processed_img_path or not os.path.exists(processed_img_path):
