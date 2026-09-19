@@ -47,7 +47,6 @@ def redact_file(input_path, output_path):
         redacted_line = ""
         for chunk in chunks:
             entities = ner_pipeline(chunk)
-            print(entities)  # you can remove this if you don't want logging
             for ent in entities:
                 chunk = chunk.replace(ent['word'], "[REDACTED]")
             redacted_line += chunk + " "

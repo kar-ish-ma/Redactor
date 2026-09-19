@@ -64,33 +64,25 @@ def build_base_data(security_level, detection_counts):
 
 @app.route('/', methods=['GET', 'POST'])
 def index():
-    print("=== INDEX ROUTE ===")
-    print(f"Method: {request.method}")
     
     if request.method == 'POST':
-        print("📤 FORM SUBMISSION RECEIVED")
         return upload_file()
     
     return render_template('index.html')
 
 @app.route('/upload', methods=['POST'])
 def upload_file():
-    print("=== UPLOAD PROCESSING ===")
     
     if 'file' not in request.files:
-        print("❌ No file part")
         return redirect('/')
     
     file = request.files['file']
-    print(f"📄 File: {file.filename}")
     
     if file.filename == '':
-        print("❌ No file selected")
         return redirect('/')
 
     filename = secure_filename(file.filename)
     file_ext = os.path.splitext(filename)[1].lower()
-    print(f"🔍 File: {filename}, Type: {file_ext}")
 
     try:
         # Extract form data
@@ -103,16 +95,13 @@ def upload_file():
         is_document = request.form.get('doc_check') == 'on'
         security_level = request.form.get('security_level', 'standard')
 
-        print(f"⚙️ Settings - Face: {redact_face}, Signature: {redact_signature}, OCR: {redact_ocr}")
 
         # Save file
         upload_path = os.path.join(app.config['UPLOAD_FOLDER'], filename)
         file.save(upload_path)
-        print(f"💾 File saved: {upload_path}")
 
         # Process based on file type
         if file_ext == '.txt':
-            print("📝 Processing text file...")
             with open(upload_path, 'r', encoding='utf-8') as f:
                 original_text = f.read()
             redacted_text, text_count = redact_text(original_text)
@@ -135,7 +124,6 @@ def upload_file():
                                  **base_data)
 
         elif file_ext in ['.png', '.jpg', '.jpeg']:
-            print("🖼️ Processing image file...")
             final_image_path, region_info = process_image(
                 upload_path, redact_ocr, redact_meta, redact_face,
                 redact_license_plate, redact_signature, redact_nsfw, is_document
@@ -153,7 +141,6 @@ def upload_file():
                 'download_url': f'/download/{final_image_name}'
             }]
 
-            print("✅ Rendering results page...")
             return render_template('result.html',
                                  image_name=final_image_name,
                                  image_path=final_image_path,
@@ -161,7 +148,6 @@ def upload_file():
                                  **base_data)
 
         elif file_ext == '.docx':
-            print("📄 Processing DOCX file...")
             redacted_path, detection_counts = process_docx_file(
                 upload_path, redact_ocr, redact_meta, redact_face,
                 redact_license_plate, redact_signature, redact_nsfw, is_document
@@ -182,7 +168,6 @@ def upload_file():
                                  **base_data)
 
         elif file_ext == '.pdf':
-            print("📄 Processing PDF file...")
             redacted_path, detection_counts = process_pdf_file(
                 upload_path, redact_ocr, redact_meta, redact_face,
                 redact_license_plate, redact_signature, redact_nsfw, is_document
@@ -203,7 +188,6 @@ def upload_file():
                                  **base_data)
 
         else:
-            print("📎 Processing other file...")
             redacted_path, text_count = process_other_file(upload_path, file_ext)
             output_filename = f"redacted_{filename}"
             shutil.move(redacted_path, os.path.join(app.config['UPLOAD_FOLDER'], output_filename))
@@ -222,7 +206,7 @@ def upload_file():
                                  **base_data)
 
     except Exception as e:
-        print(f"❌ Error: {e}")
+        app.logger.error("Upload failed: %s", type(e).__name__)
         error_data = {
             'scan_id': f"CYBER-{uuid.uuid4().hex[:8].upper()}",
             'timestamp': datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
@@ -246,6 +230,5 @@ def download_file(filename):
         return "File not found", 404
 
 if __name__ == '__main__':
-    print("🚀 Starting CyberRedact...")
-    print("📁 Upload folder ready:", app.config['UPLOAD_FOLDER'])
-    app.run(debug=True)
+    # Werkzeug's debugger allows remote code execution, so it is opt-in only.
+    app.run(debug=os.environ.get('REDACTOR_DEBUG') == '1')

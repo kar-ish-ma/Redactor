@@ -1,11 +1,8 @@
 import re
 
 def redact_text(text):
-    print("Original Text (before redaction):", text)  # Debug statement
-
     # Apply redaction
     redacted_text, count = apply_direct_redaction(text)
-    print("Redacted Text (after redaction):", redacted_text)  # Debug statement
 
     return redacted_text, count
 
