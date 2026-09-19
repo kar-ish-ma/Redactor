@@ -54,3 +54,6 @@ static/uploads/
 # Large files (we'll use LFS for these)
 # *.pt  - Don't ignore .pt files, we'll use LFS for them
 EOF
+# Output / local envs
+.venv/
+out/

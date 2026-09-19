@@ -5,3 +5,5 @@
 *.h5 filter=lfs diff=lfs merge=lfs -text
 *.model filter=lfs diff=lfs merge=lfs -text
 services/addons/*.pt filter=lfs diff=lfs merge=lfs -text
+*.onnx filter=lfs diff=lfs merge=lfs -text
+services/addons/*.onnx filter=lfs diff=lfs merge=lfs -text
