@@ -1,5 +1,12 @@
 # Normalize line endings; never touch binaries
 * text=auto
+
+# Files that run in Linux containers must stay LF
+*.sh text eol=lf
+Dockerfile text eol=lf
+*.dockerignore text eol=lf
+.dockerignore text eol=lf
+entrypoint* text eol=lf
 *.png binary
 *.jpg binary
 *.jpeg binary
