@@ -15,16 +15,25 @@ Running record of work on Redactor. Newest first. Built from `git log` and the d
 **Known broken**
 - `tests/test_onnx_detection.py::test_runtime_requirements_exclude_training_frameworks` fails. `requirements.txt` does not list `onnxruntime` and still lists training packages (torch, ultralytics, tensorflow). `requirements-train.txt` does not exist yet. The test is correct; the requirements split has not been done.
 - No `Dockerfile`, CI workflow or `DEPLOY.md` yet.
-- `AUDIT.md` has not been added: only its "historical" banner has been received, not the findings.
+- `AUDIT.md` (2026-09-19) lists 13 critical and 14 should-fix findings. The worst: `.txt` downloads return the original file, uploads are served from `static/uploads/` and never deleted, concurrent users overwrite each other, errors show a "SCAN COMPLETE" page, and image redaction is still reversible XOR.
 
 **Next**
 1. Split `requirements.txt` into runtime (with `onnxruntime`) and `requirements-train.txt`, which makes the failing test pass.
 2. Add `Dockerfile`, `.dockerignore`, CI and `DEPLOY.md`. The line-ending rules already force LF for these.
-3. Add the full audit text as `AUDIT.md` and work through it as a checklist (it predates the ONNX migration, so some items are already fixed).
+3. Work through `AUDIT.md` in the order of its section 5 (file handling, error page, debug and logging, opaque fill for images, licence decision first).
 4. Check the licence of the signature dataset copied into the test fixtures before the repo goes public.
 5. Note that `numPlateBlur.py` still sets a hard-coded Windows Tesseract path, which will not work in a Linux container.
 
 ## Log
+
+### 2026-09-19 — Full audit
+Commit: `6d01d0a` (`AUDIT.md`)
+
+- Read the Flask app and services, then ran scratch scripts against a copy of the repo in a temp directory (nothing in the repo was touched). Tests re-run: 11 pass, 1 fails (the known requirements split).
+- Verified by running: `.txt` download is the unredacted upload; uploads are reachable at `/static/uploads/<name>` and never deleted; two uploads named `scan.png` collide (first user's link returns the second user's image); a corrupt PDF gets the "SCAN COMPLETE" page; XOR redaction is undone by re-applying the hardcoded key, and overlapping regions cancel; every PDF with an image fails on PyMuPDF 1.28.2; unlabelled phone, Aadhaar, PAN and card numbers survive in `.txt`/PDF; DOCX tables, headers, footers and author properties are not redacted; `ocrBlur.py` boxes every word (tuple compared to string); PII is printed to stdout.
+- Licensing section flags that PyMuPDF is AGPL-3.0 (not previously on the list), the committed dataset's own header says AGPL-3.0, and the `LICENSE` copyright holder is someone else. Legal side left for the owner to verify.
+- Could not run: Tesseract, Pandoc, FastAPI/NER entry points, real face images, Linux/gunicorn, parallel load. See `AUDIT.md` section 4.
+- Nothing fixed yet. Decisions were respected: no renormalizing, no reversible scheme, hosting target unchanged, licence still open.
 
 ### 2026-09-19 — Line-ending rules
 Commits: `15dceda`, `20954d6`
