@@ -1,13 +1,16 @@
 import codecs
+import gc
 import os
 import re
 import shutil
 import tempfile
 import time
+import traceback
 import uuid
 from datetime import datetime
 
-from flask import Flask, render_template, request, send_file, redirect, url_for
+from flask import Flask, abort, render_template, request, send_file, redirect, url_for
+from werkzeug.exceptions import HTTPException
 from werkzeug.utils import secure_filename
 
 from services.txt import redact_text
@@ -107,8 +110,60 @@ def decode_text(data):
         return data.decode('cp1252', errors='replace')
 
 
-def reject(message, status=400):
-    return message, status
+def format_size(num_bytes):
+    return f'{num_bytes // (1024 * 1024)} MB' if num_bytes >= 1024 * 1024 else f'{num_bytes // 1024} KB'
+
+
+def error_page(title, message, status, error_id=None):
+    """The one place a failure is shown. Only fixed strings and an error id go into the page:
+    never an exception message, a path, or anything the user uploaded."""
+    return render_template('error.html', title=title, message=message, error_id=error_id,
+                           upload_note=request.method == 'POST'), status
+
+
+def server_error(exc):
+    """Log the full traceback under a short random id and show the user only that id."""
+    error_id = uuid.uuid4().hex[:8]
+    # The traceback is logged as text. A live exc_info would let a log handler keep the frames
+    # (and any file handle a failed parse left open) alive, which blocks deleting the upload.
+    app.logger.error('Request failed [error_id=%s]\n%s', error_id,
+                     ''.join(traceback.format_exception(type(exc), exc, exc.__traceback__)).rstrip())
+    return error_page('Something went wrong',
+                      "We couldn't process this file because of an internal error.",
+                      500, error_id)
+
+
+@app.errorhandler(HTTPException)
+def handle_http_error(exc):
+    code = exc.code or 500
+    if code < 400:
+        return exc
+    if code >= 500:
+        return server_error(exc)
+    if code == 413:
+        limit = format_size(app.config['MAX_CONTENT_LENGTH'])
+        return error_page('File too large', f'That file is too large. The upload limit is {limit}.', 413)
+    if code == 404:
+        return error_page('Not found', 'That page or download is not available. Downloads expire after a few minutes.', 404)
+    if code == 405:
+        return error_page('Method not allowed', 'That action is not allowed here.', 405)
+    return error_page('Request not accepted', 'The request could not be processed.', code)
+
+
+@app.errorhandler(Exception)
+def handle_unexpected_error(exc):
+    return server_error(exc)
+
+
+def remove_work_dir(path):
+    """Delete a request's private directory. On Windows a handle left open by a failed parse
+    can make the first attempt fail, so collect garbage and retry once."""
+    shutil.rmtree(path, ignore_errors=True)
+    if os.path.exists(path):
+        gc.collect()
+        shutil.rmtree(path, ignore_errors=True)
+    if os.path.exists(path):
+        app.logger.warning('Could not remove work directory %s', path)
 
 
 def purge_expired_outputs():
@@ -150,7 +205,10 @@ def upload_file():
     # Decide from the name alone, before a single byte is written to disk.
     file_ext = upload_extension(file.filename)
     if file_ext not in ALLOWED_EXTENSIONS:
-        return reject('Unsupported file type.')
+        return error_page('Unsupported file type',
+                          'That file type is not supported. Supported types: '
+                          + ', '.join(sorted(ALLOWED_EXTENSIONS)) + '.',
+                          400)
     shown_name = display_name(file.filename, file_ext)
 
     redact_ocr = request.form.get('redact_ocr') == 'on'
@@ -220,40 +278,29 @@ def upload_file():
                                **base_data)
 
     except Exception as e:
-        app.logger.error("Upload failed: %s", type(e).__name__)
-        error_data = {
-            'scan_id': f"CYBER-{uuid.uuid4().hex[:8].upper()}",
-            'timestamp': datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            'files_processed': 0,
-            'sensitive_found': 0,
-            'redacted_count': 0,
-            'success_rate': 0,
-            'threat_level': 95,
-            'error_message': str(e)
-        }
-        return render_template('result.html', **error_data)
+        return server_error(e)
 
     finally:
-        shutil.rmtree(work_dir, ignore_errors=True)
+        remove_work_dir(work_dir)
 
 
 @app.route('/download/<file_id>')
 def download_file(file_id):
     """Serve a finished output by its random id. Nothing else can be reached from here."""
     if not OUTPUT_ID_RE.fullmatch(file_id):
-        return "File not found", 404
+        abort(404)
     folder = os.path.abspath(app.config['OUTPUT_FOLDER'])
     try:
         names = os.listdir(folder)
     except FileNotFoundError:
-        return "File not found", 404
+        abort(404)
     for name in names:
         stem, ext = os.path.splitext(name)
         if stem == file_id and ext in ALLOWED_EXTENSIONS:
             response = send_file(os.path.join(folder, name), as_attachment=True, download_name=f'redacted{ext}')
             response.headers['Cache-Control'] = 'no-store'
             return response
-    return "File not found", 404
+    abort(404)
 
 
 if __name__ == '__main__':

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container">
+    <section class="cyber-card" id="error-page" style="margin-top: 2rem;">
+        <h1 style="color: var(--cyber-red); margin: 0 0 1rem 0;">
+            <i class="fas fa-triangle-exclamation"></i> {{ title }}
+        </h1>
+        <p>{{ message }}</p>
+        {% if upload_note %}
+        <p>No file was produced, and your upload was not kept on the server.</p>
+        {% endif %}
+        {% if error_id %}
+        <p>If you report this problem, please quote the error ID: <code id="error-id">{{ error_id }}</code></p>
+        {% endif %}
+        <p style="margin-top: 1.5rem;">
+            <a href="/" class="btn-cyber"><i class="fas fa-arrow-left"></i> Back to upload</a>
+        </p>
+    </section>
+</div>
+{% endblock %}
