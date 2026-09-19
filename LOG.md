@@ -1,0 +1,87 @@
+# Project log
+
+Running record of work on Redactor. Newest first. Built from `git log` and the diffs on `deploy-prep`.
+
+## Current state
+
+**Branch:** `deploy-prep` (based on `main`). Nothing pushed yet; all commits below are local.
+
+**What works**
+- Signature and licence-plate detection run on onnxruntime, with no torch or ultralytics import in the runtime modules.
+- The ONNX models reproduce the original PyTorch detections on the recorded fixtures (IoU >= 0.98, confidence within 0.01).
+- Model paths are relative to the module file, so detection works from any working directory. Sessions load lazily on first use.
+- 11 of 12 tests pass, run with `venv/rt`.
+
+**Known broken**
+- `tests/test_onnx_detection.py::test_runtime_requirements_exclude_training_frameworks` fails. `requirements.txt` does not list `onnxruntime` and still lists training packages (torch, ultralytics, tensorflow). `requirements-train.txt` does not exist yet. The test is correct; the requirements split has not been done.
+- No `Dockerfile`, CI workflow or `DEPLOY.md` yet.
+- `AUDIT.md` has not been added: only its "historical" banner has been received, not the findings.
+
+**Next**
+1. Split `requirements.txt` into runtime (with `onnxruntime`) and `requirements-train.txt`, which makes the failing test pass.
+2. Add `Dockerfile`, `.dockerignore`, CI and `DEPLOY.md`. The line-ending rules already force LF for these.
+3. Add the full audit text as `AUDIT.md` and work through it as a checklist (it predates the ONNX migration, so some items are already fixed).
+4. Check the licence of the signature dataset copied into the test fixtures before the repo goes public.
+5. Note that `numPlateBlur.py` still sets a hard-coded Windows Tesseract path, which will not work in a Linux container.
+
+## Log
+
+### 2026-09-19 — Line-ending rules
+Commits: `15dceda`, `20954d6`
+
+- `15dceda`: `.gitattributes` now starts with `* text=auto` and marks common binaries (`*.png`, `*.jpg`, `*.jpeg`, `*.gif`, `*.ico`, `*.pdf`, `*.docx`, `*.jar`, `*.zip`, `*.pt`, `*.onnx`) as binary. The LFS lines come after, so they override the binary defaults.
+- `20954d6`: forces LF for `*.sh`, `Dockerfile`, `*.dockerignore`, `.dockerignore` and `entrypoint*`, so files that run in a Linux container cannot pick up CRLF from this Windows machine (`core.autocrlf=true`).
+- Why: CRLF warnings on every commit, and a future entrypoint with CRLF would fail in a container.
+- Checked: only `api1.py` and `api2.py` are committed with CRLF; Python tolerates that, and nothing references them. Everything else is LF in the index.
+- Decided against: renormalizing existing files (see Decisions).
+- Open: LF-in-working-copy warnings may still appear on this machine, because `autocrlf=true` warns on any LF file. Adding `eol=lf` to the `*` rule would stop it; not done.
+
+### 2026-09-19 — ONNX detection tests and golden fixtures
+Commit: `85322e9`
+
+- Added `tests/test_onnx_detection.py`, `tests/conftest.py` and `tests/fixtures/` (golden detections JSON, five signature images, two synthetic car-plate images, one blank page).
+- Golden output was recorded from the original `.pt` models with ultralytics 8.2.88 by `scripts/make_golden.py`. Tests compare ONNX output within IoU 0.98, confidence 0.01 and 2 px.
+- Also checks that the runtime modules do not import torch, ultralytics or tensorflow, that models load from any working directory, and that the requirements files are split correctly.
+- Result: 11 pass, 1 fails (the requirements split; see Current state).
+- Open: the signature fixtures come from the dataset in `datasets/signature`; confirm its licence before publishing. The plate fixtures are synthetic, so no real vehicle or plate is involved.
+
+### 2026-09-19 — Detector switch to onnxruntime
+Commit: `91ed914`
+
+- `digiSignBlur.py` and `numPlateBlur.py` no longer use ultralytics `YOLO`. Both use `YoloOnnxDetector` with `best.onnx` and `numPlateDetecModel.onnx`.
+- Model paths are now relative to the file (previously `services\addons\...` relative to the working directory), and the plate model is no longer loaded at import time.
+- `detect_signatures` lost its `model_path` argument. Checked every caller with grep: `services/img.py` passes only a path, so nothing broke.
+- Added `detect_plate_boxes()` (boxes before the OCR filter) and the `signature_detector()` / `plate_detector()` accessors. `detect_license_plates` output is unchanged: `(x, y, w, h)` boxes, skipping plates with more than 20 characters of OCR text.
+- Open: `digiSignBlur2.py` (`detect_signatures_doc`) and `faceBlur.py` were not touched or reviewed in this change.
+
+### 2026-09-19 — onnxruntime detector, ONNX models and scripts
+Commit: `079f902`
+
+- Added `services/addons/yolo_onnx.py`: a YOLOv8 detector on onnxruntime whose letterbox, per-class NMS and box rescaling mirror the ultralytics 8.2.88 predictor, so exported models reproduce the `.pt` detections. Thread-safe lazy session; `ORT_NUM_THREADS` sets the thread count.
+- Added the exported `best.onnx` and `numPlateDetecModel.onnx` (stored in LFS).
+- Added `scripts/export_onnx.py` (dynamic shapes, opset 17, simplify) and `scripts/make_golden.py`. Both run in the training environment.
+- Why: drop torch and tensorflow from the runtime so the app fits a small free-tier container.
+- Open: `requirements-train.txt` is referenced by the scripts and tests but does not exist yet.
+
+### 2026-09-19 — .gitignore and LFS setup
+Commit: `a637320`
+
+- `.gitignore` gained `.venv/` and `out/`. `venv/`, `static/uploads/` and `__pycache__/` were already covered.
+- `.gitattributes` gained `*.onnx` and `services/addons/*.onnx` for Git LFS, matching the existing `.pt` rules.
+- The two local virtualenvs are `venv/rt` (runtime) and `venv/train` (training), both Python 3.12.7. They were briefly mistaken for `tests/rt` and `tests/train`.
+
+### 2026-07-15 to 2026-07-16 — Earlier fixes (before the ONNX work)
+Commits: `ba72258`, `9381492`, `6a926fb`, `6bdc6a7`, `8792df3`
+
+- `.txt` upload crash fixed: `redact_text()` now accepts a plain `str`.
+- Broken `ner` package import fixed by re-exporting `redact_file`.
+- `process_pdf_file()` now passes redaction flags into `process_image()`.
+- `redact_text()` callers in `pdf.py` and `others.py` aligned with its `str` contract.
+- `8792df3` ("updated services.py") was a broad cleanup touching `app.py`, `pdf.py`, `img.py`, `others.py`, `docx.py` and `patterns.py`, and removing `address.py` and `nsfwBlur.py`. It also committed `.claude/settings.local.json`.
+
+## Decisions
+
+- **Image redaction is permanent.** Redacted regions are destroyed, not obscured. No reversible XOR-style scheme.
+- **Line endings are not being renormalized.** `core.autocrlf` is true on this Windows machine and some files are committed with CRLF. Existing files stay as they are. The only rules added are `* text=auto`, the binary markers, and forced LF for files that run in Linux containers.
+- **Hosting target is a free student deployment.** This drives the small-runtime goal: onnxruntime instead of torch, and a lean container.
+- **Licence is undecided (AGPL vs MIT).** Open question. Resolve it before publishing, and check the dependencies and datasets it interacts with.
