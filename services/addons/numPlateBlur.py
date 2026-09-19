@@ -1,10 +1,19 @@
+import os
+
 import cv2
 import pytesseract
-from ultralytics import YOLO
 
-npDetecModel = YOLO(r'services\addons\numPlateDetecModel.pt')
+from services.addons.yolo_onnx import YoloOnnxDetector
+
+MODEL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "numPlateDetecModel.onnx")
+_detector = YoloOnnxDetector(MODEL_PATH)
 
 pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+
+
+def plate_detector():
+    return _detector
+
 
 def has_large_text(license_plate_roi, text_threshold=20):
     """
@@ -14,6 +23,18 @@ def has_large_text(license_plate_roi, text_threshold=20):
     extracted_text = pytesseract.image_to_string(gray_roi, config='--psm 6')
     return len(extracted_text) > text_threshold
 
+
+def detect_plate_boxes(img, conf_threshold=0.25):
+    """
+    Run the plate model on a BGR image and return (x, y, w, h) boxes, before OCR filtering.
+    """
+    boxes = []
+    for box, _ in _detector.detect(img, conf_threshold):
+        x1, y1, x2, y2 = map(int, box)
+        boxes.append((x1, y1, x2 - x1, y2 - y1))
+    return boxes
+
+
 def detect_license_plates(image_path):
     """
     Detect license plates in an image and return their bounding box coordinates.
@@ -21,17 +42,10 @@ def detect_license_plates(image_path):
     img = cv2.imread(image_path)
     if img is None:
         raise ValueError(f"Image not found or unable to load: {image_path}")
-    
-    results = npDetecModel(img)
-    
+
     license_plate_boxes = []
-    for license_plate in results[0].boxes.data.tolist():
-        x1, y1, x2, y2, score, class_id = license_plate
-        x1, y1, x2, y2 = map(int, [x1, y1, x2, y2])
-        
-        license_plate_roi = img[y1:y2, x1:x2]
-        
-        if not has_large_text(license_plate_roi):
-            license_plate_boxes.append((x1, y1, x2 - x1, y2 - y1))
-    
+    for x, y, w, h in detect_plate_boxes(img):
+        if not has_large_text(img[y:y + h, x:x + w]):
+            license_plate_boxes.append((x, y, w, h))
+
     return license_plate_boxes

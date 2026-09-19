@@ -1,21 +1,26 @@
-from ultralytics import YOLO
+import os
 
-def detect_signatures(input_path, model_path=r"services\addons\best.pt", conf_threshold=0.75):
+import cv2
+
+from services.addons.yolo_onnx import YoloOnnxDetector
+
+MODEL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "best.onnx")
+_detector = YoloOnnxDetector(MODEL_PATH)
+
+
+def signature_detector():
+    return _detector
+
+
+def detect_signatures(input_path, conf_threshold=0.75):
     """
     Detect signatures in the image and return their bounding box coordinates.
     """
-    
-    model = YOLO(model_path)
-    
-    
-    results = model.predict(source=input_path, conf=conf_threshold)
-    
-    
-    signature_boxes = []
-    for result in results:
-        if result.boxes is not None:
-            boxes = result.boxes.xyxy.cpu().numpy()  
-            signature_boxes.extend([(int(x1), int(y1), int(x2 - x1), int(y2 - y1)) for x1, y1, x2, y2 in boxes])
-    
-    
-    return signature_boxes
+    image = cv2.imread(input_path)
+    if image is None:
+        raise ValueError(f"Image not found or unable to load: {input_path}")
+
+    return [
+        (int(x1), int(y1), int(x2 - x1), int(y2 - y1))
+        for (x1, y1, x2, y2), _ in _detector.detect(image, conf_threshold)
+    ]
