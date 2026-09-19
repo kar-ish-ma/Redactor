@@ -11,6 +11,8 @@ def process_pdf_file(file_path, redact_ocr, redact_meta, redact_face, redact_lic
     a saved PDF on disk.
     """
     doc = None
+    # Temporary files go next to the input, inside the caller's private work directory.
+    work_dir = os.path.dirname(os.path.abspath(file_path))
 
     try:
 
@@ -46,7 +48,7 @@ def process_pdf_file(file_path, redact_ocr, redact_meta, redact_face, redact_lic
                 image_bytes = doc.extract_image(xref)["image"]
 
 
-                with tempfile.NamedTemporaryFile(delete=False, suffix=".png") as temp_img_file:
+                with tempfile.NamedTemporaryFile(delete=False, suffix=".png", dir=work_dir) as temp_img_file:
                     temp_img_file.write(image_bytes)
                     temp_img_file.flush()
 
@@ -77,7 +79,7 @@ def process_pdf_file(file_path, redact_ocr, redact_meta, redact_face, redact_lic
                 processed_img.close()
 
 
-        output_fd, output_path = tempfile.mkstemp(suffix='.pdf')
+        output_fd, output_path = tempfile.mkstemp(suffix='.pdf', dir=work_dir)
         os.close(output_fd)
         redacted_pdf.save(output_path)
 

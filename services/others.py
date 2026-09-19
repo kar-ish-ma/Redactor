@@ -1,6 +1,15 @@
+import os
 import tempfile
 import pypandoc
 from .txt import redact_text
+
+
+def _write_output(redacted_text, source_path, suffix):
+    """Write next to the input, inside the caller's private work directory."""
+    work_dir = os.path.dirname(os.path.abspath(source_path))
+    with tempfile.NamedTemporaryFile(delete=False, suffix=suffix, dir=work_dir) as out:
+        out.write(redacted_text.encode('utf-8'))
+    return out.name
 
 def process_other_file(file_path, file_ext):
     """
@@ -29,11 +38,7 @@ def process_odt_file(file_path):
 
     redacted_text, count = redact_text(text_content)
 
-    temp_output_file = tempfile.NamedTemporaryFile(delete=False, suffix='.odt')
-    temp_output_file.write(redacted_text.encode('utf-8'))
-    temp_output_file.close()
-
-    return temp_output_file.name, count
+    return _write_output(redacted_text, file_path, '.odt'), count
 
 def process_html_file(file_path):
     """
@@ -42,11 +47,7 @@ def process_html_file(file_path):
     text_content = pypandoc.convert_file(file_path, 'plain', format='html')
     redacted_text, count = redact_text(text_content)
 
-    temp_output_file = tempfile.NamedTemporaryFile(delete=False, suffix='.html')
-    temp_output_file.write(redacted_text.encode('utf-8'))
-    temp_output_file.close()
-
-    return temp_output_file.name, count
+    return _write_output(redacted_text, file_path, '.html'), count
 
 def process_md_file(file_path):
     """
@@ -55,11 +56,7 @@ def process_md_file(file_path):
     text_content = pypandoc.convert_file(file_path, 'plain', format='md')
     redacted_text, count = redact_text(text_content)
 
-    temp_output_file = tempfile.NamedTemporaryFile(delete=False, suffix='.md')
-    temp_output_file.write(redacted_text.encode('utf-8'))
-    temp_output_file.close()
-
-    return temp_output_file.name, count
+    return _write_output(redacted_text, file_path, '.md'), count
 
 def process_epub_file(file_path):
     """
@@ -68,11 +65,7 @@ def process_epub_file(file_path):
     text_content = pypandoc.convert_file(file_path, 'plain', format='epub')
     redacted_text, count = redact_text(text_content)
 
-    temp_output_file = tempfile.NamedTemporaryFile(delete=False, suffix='.epub')
-    temp_output_file.write(redacted_text.encode('utf-8'))
-    temp_output_file.close()
-
-    return temp_output_file.name, count
+    return _write_output(redacted_text, file_path, '.epub'), count
 
 def process_rtf_file(file_path):
     """
@@ -81,8 +74,4 @@ def process_rtf_file(file_path):
     text_content = pypandoc.convert_file(file_path, 'plain', format='rtf')
     redacted_text, count = redact_text(text_content)
 
-    temp_output_file = tempfile.NamedTemporaryFile(delete=False, suffix='.rtf')
-    temp_output_file.write(redacted_text.encode('utf-8'))
-    temp_output_file.close()
-
-    return temp_output_file.name, count
+    return _write_output(redacted_text, file_path, '.rtf'), count

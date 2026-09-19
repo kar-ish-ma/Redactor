@@ -1,18 +1,18 @@
 from docx import Document
 import os
 import tempfile
-import json
 
 from services.addons.direct import apply_direct_redaction  # Uses apply_direct_redaction
 from services.img import process_image, count_regions  # Uses process_image
 
 def process_docx_file(docx_file, redact_ocr, redact_meta, redact_face, redact_license_plate, redact_signature, redact_nsfw, is_document):
     """
-    Process a .docx file by redacting text and encrypting images. Also logs detection info in a JSON file.
+    Process a .docx file by redacting text and encrypting images.
     Returns (redacted_docx_path, detection_counts).
     """
     doc = Document(docx_file)
-    upload_folder = 'static/uploads'
+    # Everything is written next to the input, inside the caller's private work directory.
+    work_dir = os.path.dirname(os.path.abspath(docx_file))
     detection_log = []
     text_redaction_count = 0
 
@@ -28,10 +28,10 @@ def process_docx_file(docx_file, redact_ocr, redact_meta, redact_face, redact_li
     # 2. Handling IMAGE Redaction
     image_replacements = {}
 
-    for rel in doc.part.rels.values():
+    for index, rel in enumerate(doc.part.rels.values()):
         if "image" in rel.target_ref:
             image_data = rel.target_part.blob
-            image_filename = os.path.join(upload_folder, os.path.basename(rel.target_ref))
+            image_filename = os.path.join(work_dir, f"img{index}_{os.path.basename(rel.target_ref)}")
 
             # Save the original image temporarily
             with open(image_filename, "wb") as f:
@@ -62,16 +62,11 @@ def process_docx_file(docx_file, redact_ocr, redact_meta, redact_face, redact_li
             rel.target_part._blob = image_replacements[rel.target_ref]
 
     # 3. Save the Redacted Document
-    temp_file = tempfile.NamedTemporaryFile(delete=False, suffix='.docx')
+    temp_file = tempfile.NamedTemporaryFile(delete=False, suffix='.docx', dir=work_dir)
+    temp_file.close()
     doc.save(temp_file.name)
 
-    # 4. Write detection log JSON in static/uploads
-    json_filename = os.path.splitext(os.path.basename(docx_file))[0] + '.json'
-    json_path = os.path.join('static', 'uploads', json_filename)
-    with open(json_path, 'w', encoding='utf-8') as jf:
-        json.dump(detection_log, jf, indent=2)
-
-    # 5. Aggregate detection counts (image regions + text redactions)
+    # 4. Aggregate detection counts (image regions + text redactions)
     detection_counts = count_regions(detection_log)
     detection_counts['text_detected'] += text_redaction_count
 
