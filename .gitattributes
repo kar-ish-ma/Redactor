@@ -1,3 +1,18 @@
+# Normalize line endings; never touch binaries
+* text=auto
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.docx binary
+*.jar binary
+*.zip binary
+*.pt binary
+*.onnx binary
+
+# Git LFS (later lines override the binary defaults above)
 *.pt filter=lfs diff=lfs merge=lfs -text
 **/*.pt filter=lfs diff=lfs merge=lfs -text
 *.msi filter=lfs diff=lfs merge=lfs -text
