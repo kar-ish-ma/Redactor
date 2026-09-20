@@ -117,6 +117,7 @@ def test_the_reversible_scheme_and_its_key_are_gone_from_the_code():
         assert "mysecretkey" not in text and "encrypt_region" not in text, src
 
 
+@pytest.mark.needs_models
 def test_docx_embedded_images_still_go_through_the_pipeline(tmp_path):
     from services.docx import process_docx_file
 

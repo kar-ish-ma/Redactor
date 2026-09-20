@@ -53,3 +53,25 @@ def link_of(resp):
 
 def files_under(*roots):
     return sorted(p for root in roots for p in Path(root).rglob("*") if p.is_file())
+
+
+MODEL_FILES = [os.path.join(ROOT, "services", "addons", n) for n in ("best.onnx", "numPlateDetecModel.onnx")]
+
+
+def _real_model(path):
+    # A checkout without Git LFS leaves a ~130-byte text pointer instead of the model.
+    return os.path.isfile(path) and os.path.getsize(path) > 4096
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "needs_models: needs the real .onnx model files (Git LFS)")
+
+
+def pytest_collection_modifyitems(config, items):
+    missing = [os.path.basename(p) for p in MODEL_FILES if not _real_model(p)]
+    if not missing:
+        return
+    skip = pytest.mark.skip(reason=f"real model file(s) not available (LFS pointer or absent): {', '.join(missing)}")
+    for item in items:
+        if "needs_models" in item.keywords:
+            item.add_marker(skip)

@@ -82,6 +82,7 @@ def test_runtime_requirements_exclude_training_frameworks():
     assert {"torch", "ultralytics", "tensorflow"} <= requirement_names("requirements-train.txt")
 
 
+@pytest.mark.needs_models
 def test_models_load_independent_of_working_directory(tmp_path, monkeypatch):
     from services.addons import digiSignBlur
 
@@ -89,6 +90,7 @@ def test_models_load_independent_of_working_directory(tmp_path, monkeypatch):
     assert digiSignBlur.detect_signatures(os.path.join(IMAGES, "img-122.jpg"))
 
 
+@pytest.mark.needs_models
 @pytest.mark.parametrize("name", sorted(GOLDEN["signature"]))
 def test_signature_detections_match_pytorch(name):
     from services.addons.digiSignBlur import detect_signatures, signature_detector
@@ -99,6 +101,7 @@ def test_signature_detections_match_pytorch(name):
     assert_app_boxes_close(detect_signatures(path), expected)
 
 
+@pytest.mark.needs_models
 @pytest.mark.parametrize("name", sorted(GOLDEN["license_plate"]))
 def test_license_plate_detections_match_pytorch(name):
     from services.addons.numPlateBlur import detect_plate_boxes, plate_detector

@@ -130,3 +130,6 @@ Commits: `ba72258`, `9381492`, `6a926fb`, `6bdc6a7`, `8792df3`
 - requirements.txt is now runtime only (versions from the tested venv/rt); old freeze moved to requirements-train.txt; requirements-dev.txt adds pytest. The failing split test now passes: 104 pass.
 - numPlateBlur.py honors TESSERACT_CMD (hardcoded Windows path kept only on Windows).
 - Docker image NOT built or run locally (no Docker); first CI run is the first real build. README still says "no Dockerfile/CI" and the manual install text is now outdated.
+
+### 2026-09-20 — CI: test job without LFS
+- Test job no longer uses `lfs: true` (LFS fetch failed at checkout). Tests that need the real .onnx models carry `@pytest.mark.needs_models` and are skipped when the files are absent or LFS pointers (conftest.py). Without models: 92 pass, 12 skip; with: 104 pass. Image job keeps `lfs: true` with its own checkout.

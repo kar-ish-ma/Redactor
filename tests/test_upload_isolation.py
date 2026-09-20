@@ -187,6 +187,7 @@ def test_other_format_download_is_redacted(env, monkeypatch):
     assert b"hunter2" not in body and b"[REDACTED]" in body and b"keepme" in body
 
 
+@pytest.mark.needs_models
 def test_image_download_is_redacted_not_the_original(env):
     original = (Path(FIXTURES) / "images" / "img-122.jpg").read_bytes()
     c = env.client()
