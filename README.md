@@ -233,7 +233,9 @@ venv\rt\Scripts\python -m pytest tests          # Windows
 venv/rt/bin/python -m pytest tests              # Linux/macOS
 ```
 
-Run it in the runtime environment; the tests do not need PyTorch or a GPU. Currently **99 tests pass and 1 fails.** The failing one is `test_runtime_requirements_exclude_training_frameworks`. It is correct: it checks that `requirements.txt` lists `onnxruntime` and no training packages, and the requirements split has not been done yet.
+The project interpreter is `venv/rt`; run the suite from the project root with exactly `venv/rt/Scripts/python.exe -m pytest` (`pytest.ini` sets the test path).
+
+Run it in the runtime environment; the tests do not need PyTorch or a GPU. Currently **102 tests pass and 1 fails.** The failing one is `test_runtime_requirements_exclude_training_frameworks`. It is correct: it checks that `requirements.txt` lists `onnxruntime` and no training packages, and the requirements split has not been done yet.
 
 The 100 tests cover:
 
@@ -293,3 +295,8 @@ Carried over from the previous README, with the caveats noted:
 
 - [`AUDIT.md`](AUDIT.md): security, correctness and licensing findings, with evidence, and a prioritised fix list. It was written before the first round of fixes, so some items (upload handling, error pages, debug mode, logging) are already fixed.
 - [`LOG.md`](LOG.md): what has been done, in order, and the decisions taken.
+
+
+## Audit log
+
+Each redaction run writes one JSON line (run id, UTC timestamp, extension, size, enabled options, detection counts, stage durations in ms, success, error id) to the file named by `REDACTOR_AUDIT_LOG`, or to stderr if unset. It never contains document content, matched values or the uploaded filename.

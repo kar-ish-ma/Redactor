@@ -9,7 +9,7 @@ import traceback
 import uuid
 from datetime import datetime
 
-from flask import Flask, abort, render_template, request, send_file, redirect, url_for
+from flask import Flask, g, abort, render_template, request, send_file, redirect, url_for
 from werkzeug.exceptions import HTTPException
 from werkzeug.utils import secure_filename
 
@@ -18,6 +18,7 @@ from services.img import process_image, count_regions
 from services.docx import process_docx_file
 from services.pdf import process_pdf_file
 from services.others import process_other_file
+from services import audit
 
 app = Flask(__name__)
 app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024
@@ -124,6 +125,7 @@ def error_page(title, message, status, error_id=None):
 def server_error(exc):
     """Log the full traceback under a short random id and show the user only that id."""
     error_id = uuid.uuid4().hex[:8]
+    g.error_id = error_id
     # The traceback is logged as text. A live exc_info would let a log handler keep the frames
     # (and any file handle a failed parse left open) alive, which blocks deleting the upload.
     app.logger.error('Request failed [error_id=%s]\n%s', error_id,
@@ -226,9 +228,14 @@ def upload_file():
     # Everything for this request (the original, intermediates, the unpublished result) lives in
     # one private directory that is removed in `finally`, whatever happens.
     work_dir = tempfile.mkdtemp(prefix='redactor_')
+    stages, run_id, detection_counts, file_size, error_id = audit.Stages(), None, None, None, None
+    option_names = [n for n, on in zip(('ocr', 'meta', 'face', 'license_plate', 'signature', 'nsfw', 'document'), flags) if on]
     try:
         upload_path = os.path.join(work_dir, 'input' + file_ext)
+        stages.start('save')
         file.save(upload_path)
+        file_size = os.path.getsize(upload_path)
+        stages.start('redact')
 
         redacted_text = None
         if file_ext == '.txt':
@@ -263,7 +270,9 @@ def upload_file():
             detection_counts = text_only_counts(text_count)
             file_type = 'file'
 
+        stages.start('publish')
         file_id = publish_output(output_path, output_ext)
+        run_id = file_id
         base_data = build_base_data(security_level, detection_counts)
         return render_template('result.html',
                                redacted_text=redacted_text,
@@ -278,9 +287,14 @@ def upload_file():
                                **base_data)
 
     except Exception as e:
-        return server_error(e)
+        response = server_error(e)
+        error_id = g.error_id
+        return response
 
     finally:
+        stages.stop()
+        audit.emit(run_id, file_ext, file_size, option_names, detection_counts, stages,
+                   success=error_id is None, error_id=error_id)
         remove_work_dir(work_dir)
 
 

@@ -120,3 +120,7 @@ Commits: `ba72258`, `9381492`, `6a926fb`, `6bdc6a7`, `8792df3`
 ### 2026-09-20 — C9 and C12
 - C9: `pdf.py` now inserts the processed image at every rect from `page.get_image_rects(xref)` (images with no rects are skipped) instead of `extract_image(0)` / `[0]`, which crashed. Test: `tests/test_c9_pdf_images.py`.
 - C12: `ocrBlur.py` unpacks `(text, count)` from `redact_patterns()` and redacts only when count is non-zero. Test: `tests/test_c12_ocr_blur.py`.
+
+### 2026-09-20 — Audit logging
+- New `services/audit.py`; `upload_file()` emits one JSON line per run to `REDACTOR_AUDIT_LOG` (default stderr). Fields: run_id (output UUID, null on failure), UTC timestamp, extension, size, options, detection counts, stage durations (save/redact/publish), success, error_id. Metadata only, never content, matches or filename (C8). Test: `tests/test_audit_log.py`.
+- Added `pytest.ini` (testpaths) and documented `venv/rt/Scripts/python.exe -m pytest` in the README. Suite: 102 pass, 1 known failure (requirements split).
