@@ -28,10 +28,10 @@ def detect_text_with_ocr(image_path):
     redacted_boxes = []
     for i, word in enumerate(d['text']):
         if word.strip():  # Ignore empty words
-            redacted_word = redact_patterns(word)  # Apply regex-based redaction
+            _, redaction_count = redact_patterns(word)  # Apply regex-based redaction
             
             # If redaction occurred (i.e., the word was modified), add its bounding box
-            if redacted_word != word:
+            if redaction_count:
                 x, y, w, h = d['left'][i], d['top'][i], d['width'][i], d['height'][i]
                 redacted_boxes.append((x, y, w, h))
     
