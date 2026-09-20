@@ -8,7 +8,10 @@ from services.addons.yolo_onnx import YoloOnnxDetector
 MODEL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "numPlateDetecModel.onnx")
 _detector = YoloOnnxDetector(MODEL_PATH)
 
-pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+if os.environ.get("TESSERACT_CMD"):
+    pytesseract.pytesseract.tesseract_cmd = os.environ["TESSERACT_CMD"]
+elif os.name == "nt":
+    pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
 
 
 def plate_detector():
