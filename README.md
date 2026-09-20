@@ -1,5 +1,7 @@
 # Redactor
 
+[![CI](https://github.com/kar-ish-ma/Redactor/actions/workflows/ci.yml/badge.svg)](https://github.com/kar-ish-ma/Redactor/actions/workflows/ci.yml)
+
 An offline, multimodal redaction tool. You upload one file (an image, a Word document, a PDF, a text file or a few other document formats), choose what to remove, and get back a redacted copy. Detection uses two small YOLOv8 models run on onnxruntime, an OpenCV face detector, Tesseract OCR and regular expressions. The web app is a Flask server that does all its processing on its own CPU and calls no external APIs. (The only outside request is the visitor's browser fetching Font Awesome icons from a CDN.) The web interface is branded "CyberRedact"; earlier notes called the project "RE-Dact Tool".
 
 > **TODO: screenshot or demo GIF.** Add one image of the upload page and one of the result page here once the UI text has been cleaned up (see "Known limitations"). There are deliberately no screenshots or badges yet.

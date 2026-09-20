@@ -124,3 +124,9 @@ Commits: `ba72258`, `9381492`, `6a926fb`, `6bdc6a7`, `8792df3`
 ### 2026-09-20 — Audit logging
 - New `services/audit.py`; `upload_file()` emits one JSON line per run to `REDACTOR_AUDIT_LOG` (default stderr). Fields: run_id (output UUID, null on failure), UTC timestamp, extension, size, options, detection counts, stage durations (save/redact/publish), success, error_id. Metadata only, never content, matches or filename (C8). Test: `tests/test_audit_log.py`.
 - Added `pytest.ini` (testpaths) and documented `venv/rt/Scripts/python.exe -m pytest` in the README. Suite: 102 pass, 1 known failure (requirements split).
+
+### 2026-09-20 — Deployment files
+- Added Dockerfile (python:3.11-slim, tesseract+pandoc, gunicorn 2 workers, timeout 300, $PORT, non-root, LF), .dockerignore, DEPLOY.md (Azure Container Apps, min replicas 0, budget alert, env vars), CI workflow (`.github/workflows/ci.yml`: tests on 3.12; image pushed to ghcr.io/kar-ish-ma/redactor as latest + SHA), README build badge.
+- requirements.txt is now runtime only (versions from the tested venv/rt); old freeze moved to requirements-train.txt; requirements-dev.txt adds pytest. The failing split test now passes: 104 pass.
+- numPlateBlur.py honors TESSERACT_CMD (hardcoded Windows path kept only on Windows).
+- Docker image NOT built or run locally (no Docker); first CI run is the first real build. README still says "no Dockerfile/CI" and the manual install text is now outdated.

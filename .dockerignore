@@ -1,0 +1,11 @@
+.git
+.github
+datasets/
+venv/
+*.jar
+benchmarks/
+**/__pycache__
+*.pyc
+*.pt
+tests/
+requirements-train.txt
