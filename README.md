@@ -31,13 +31,12 @@ Each item below has been run, and where noted is covered by the automated tests.
 - **Text in `.docx`:** paragraph text goes through a narrower set of label patterns (`password:`, `api key:`, `secret key:`, `phone number:`, `email:` and a few ID labels) plus the pattern set below (phone, email, Aadhaar, PAN and so on). Embedded images go through the image pipeline.
 - **Text in text-only PDFs, `.txt` and the "other" formats:** "label" patterns only, such as `password: ...`, `api key: ...`, `name: ...`, `email: ...`, `address: ...`. The matched line, label included, is replaced with `[REDACTED]`.
 - **Pattern set** (`services/addons/patterns.py`, India-oriented): 10-digit phone numbers, Aadhaar, PAN, vehicle registration numbers, passport, voter ID, bank account numbers (9-18 digits), UPI IDs, email addresses, card numbers, IFSC codes.
+- **Image redaction is permanent.** Every detected box (faces, signatures, plates, OCR text) is merged into one mask and painted opaque black in a single pass, then the image is saved once. Overlapping or duplicate boxes cannot undo each other, and no key or reversible step exists. The fill covers the detector's exact box; a lossy JPEG output may soften the pixels right at a box edge.
 - **Metadata:** images are always re-encoded without EXIF. Text-only PDF output is rebuilt from scratch and carries none of the original metadata.
 
 ### Known limitations
 
 These are real and currently open. Codes such as C5 refer to [`AUDIT.md`](AUDIT.md), which has the evidence and proposed fixes.
-
-**Image redaction is not yet permanent (C5, C6).** Detected regions are scrambled with a keyed XOR whose key is hardcoded in `services/img.py`. Running the same step again with the same key restores the original. Two overlapping regions also cancel each other out, so an overlapped area comes out un-redacted. The project decision is that image redaction must be permanent (an opaque fill); the code has not been changed yet. **Do not rely on image redaction for anything sensitive until this is fixed.**
 
 **Text redaction is incomplete.**
 - `.txt`, PDF and "other" formats only use label patterns. A bare phone number, Aadhaar, PAN or card number with no label is left in place (C10).
@@ -110,7 +109,7 @@ Any exception at step 3 or 4 goes to one handler that logs the traceback under a
 | OCR text | Tesseract words matched against `patterns.py` | `ocrBlur.py` |
 | Metadata | image is re-saved without EXIF | `removeMetadata.py` |
 
-The obscuring step is the reversible XOR described under Known limitations; it is what the permanent-fill change will replace.
+The obscuring step is `redact_regions()`: it merges all boxes into one boolean mask and fills them opaque black in one pass.
 
 ### ONNX inference
 
@@ -234,9 +233,9 @@ venv\rt\Scripts\python -m pytest tests          # Windows
 venv/rt/bin/python -m pytest tests              # Linux/macOS
 ```
 
-Run it in the runtime environment; the tests do not need PyTorch or a GPU. Currently **91 tests pass and 1 fails.** The failing one is `test_runtime_requirements_exclude_training_frameworks`. It is correct: it checks that `requirements.txt` lists `onnxruntime` and no training packages, and the requirements split has not been done yet.
+Run it in the runtime environment; the tests do not need PyTorch or a GPU. Currently **99 tests pass and 1 fails.** The failing one is `test_runtime_requirements_exclude_training_frameworks`. It is correct: it checks that `requirements.txt` lists `onnxruntime` and no training packages, and the requirements split has not been done yet.
 
-The 92 tests cover:
+The 100 tests cover:
 
 - **`test_onnx_detection.py` (12):** the ONNX models reproduce the original PyTorch detections on five signature images, two synthetic car-plate images and a blank page (box overlap at least 0.98, confidence within 0.01). The runtime modules do not import torch, ultralytics or tensorflow. Models load from any working directory. The requirements split (the failing test).
 - **`test_upload_isolation.py` (46):**
@@ -247,10 +246,11 @@ The 92 tests cover:
   - Odd filenames and text encodings.
   - Docx, text-only PDF, image and "other" (Pandoc stubbed) downloads are redacted, not the original.
   - Expired outputs are purged.
+- **`test_image_redaction.py` (8):** every pixel inside every box is the fill colour and nothing outside changes; heavily overlapping and duplicate boxes stay redacted; the redacted area is a single constant value; the image is saved exactly once; boxes partly outside the image are clipped; the old XOR scheme and its key are gone from the code; embedded DOCX images still go through the pipeline.
 - **`test_error_states.py` (25):** a forced exception in each format branch returns a 500 error page. Also 400, 404, 405 and 413 (including the real 16 MB limit) use the same page. The error ID appears in both the page and the log with the traceback. The page never shows exception text, paths or filenames, and never says "scan complete". Cleanup still works after a failure.
 - **`test_app_hardening.py` (9):** debug mode is off by default, and nothing from an upload reaches stdout or stderr.
 
-**Not covered by any test:** face detection on real faces, real Tesseract OCR and the plate text filter, real Pandoc conversion, PDFs that contain images, the reversible-XOR behaviour itself, any browser behaviour, and performance under load. Tests that need Pandoc use a stand-in.
+**Not covered by any test:** face detection on real faces, real Tesseract OCR and the plate text filter, real Pandoc conversion, PDFs that contain images, any browser behaviour, and performance under load. Tests that need Pandoc use a stand-in.
 
 ---
 
