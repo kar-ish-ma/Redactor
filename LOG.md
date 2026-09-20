@@ -26,6 +26,17 @@ Running record of work on Redactor. Newest first. Built from `git log` and the d
 
 ## Log
 
+### 2026-09-20 — README rewrite
+Commit: `e549e7c`
+
+- Replaced the old README: lines 1-51 were a pasted image-generation prompt, line 52 a merge-conflict marker, and it listed files that no longer exist (`address.py`, `nsfwBlur.py`, `placeholder.py`), had empty image links and no setup steps.
+- New README: description, Features split into Working and Known limitations, architecture (request flow, image pipeline, ONNX inference), setup (Python 3.12, `venv/rt` vs `venv/train`, Git LFS, Tesseract and Pandoc for Windows and Linux), running and environment variables, a testing section, licensing and provenance. A marked TODO holds the place of a screenshot or demo GIF; no badges.
+- Written against the code as of `7aad15f`: the fixes in `21747c7`, `0cce86e`, `7f334a8` and `7aad15f` (debug and logging, upload isolation, error page) are described as working; C5/C6 (reversible XOR, overlapping regions cancel), C9-C13, S3, S4, S8 and others are listed as open with their AUDIT codes.
+- Deliberately not claimed: AES-256, GDPR, HIPAA, encrypted connection, accuracy figures. The README says the footer badges in the UI are untrue instead of repeating them.
+- Found while checking the README's claims: output expiry is lazy. Old outputs are only purged when someone uploads, and `/download/<id>` does not check age, so a finished file can outlive the 15-minute TTL on a quiet server. Documented in the README, not fixed, not in `AUDIT.md`.
+- Open: `deploy-prep` is not on the remote (only `main`), so the clone steps use the default branch. The setup section lists packages by hand because `requirements.txt` is unusable (S1). Linux commands were not run. Provenance notes are carried over from the old README unverified (licence of `signature_extractor`, origin of the plate model, and the dataset header contradicting the "self-labelled" claim). The README must be updated when the image fill (item 4) lands.
+- `LOG.md`'s Current state and entries for the fixes above are still to be written when the fix batch is finished.
+
 ### 2026-09-19 — Full audit
 Commit: `6d01d0a` (`AUDIT.md`)
 
