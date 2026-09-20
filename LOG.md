@@ -10,21 +10,32 @@ Running record of work on Redactor. Newest first. Built from `git log` and the d
 - Signature and licence-plate detection run on onnxruntime, with no torch or ultralytics import in the runtime modules.
 - The ONNX models reproduce the original PyTorch detections on the recorded fixtures (IoU >= 0.98, confidence within 0.01).
 - Model paths are relative to the module file, so detection works from any working directory. Sessions load lazily on first use.
-- 11 of 12 tests pass, run with `venv/rt`.
+- Fixed from the audit: C1-C4 (upload isolation, redacted downloads, real error page), C5-C6 (permanent opaque fill), C7-C8 (debug off by default, no content logging).
+- 99 of 100 tests pass, run with `venv/rt`.
 
 **Known broken**
 - `tests/test_onnx_detection.py::test_runtime_requirements_exclude_training_frameworks` fails. `requirements.txt` does not list `onnxruntime` and still lists training packages (torch, ultralytics, tensorflow). `requirements-train.txt` does not exist yet. The test is correct; the requirements split has not been done.
 - No `Dockerfile`, CI workflow or `DEPLOY.md` yet.
-- `AUDIT.md` (2026-09-19) lists 13 critical and 14 should-fix findings. The worst: `.txt` downloads return the original file, uploads are served from `static/uploads/` and never deleted, concurrent users overwrite each other, errors show a "SCAN COMPLETE" page, and image redaction is still reversible XOR.
+- `AUDIT.md` (2026-09-19) lists 13 critical and 14 should-fix findings. Still open: C9 (PDFs with images fail), C10-C12 (unlabelled PII survives in txt/PDF/other, DOCX tables/headers/properties, OCR boxes every word), C13 (hardcoded Windows Tesseract path), S1-S14, and the licence decision.
 
 **Next**
 1. Split `requirements.txt` into runtime (with `onnxruntime`) and `requirements-train.txt`, which makes the failing test pass.
 2. Add `Dockerfile`, `.dockerignore`, CI and `DEPLOY.md`. The line-ending rules already force LF for these.
-3. Work through `AUDIT.md` in the order of its section 5 (file handling, error page, debug and logging, opaque fill for images, licence decision first).
+3. Continue `AUDIT.md` section 5 from item 6: C10-C12 (text and DOCX redaction, OCR bug), C9 (PDF images), C13 (Tesseract path); decide the licence first.
 4. Check the licence of the signature dataset copied into the test fixtures before the repo goes public.
 5. Note that `numPlateBlur.py` still sets a hard-coded Windows Tesseract path, which will not work in a Linux container.
 
 ## Log
+
+### 2026-09-20 — Audit fixes C1-C8 (batch)
+Commits: `21747c7` (C7+C8), `0cce86e` + `7f334a8` (C1-C3), `7aad15f` (C4), code commit for C5+C6 below, then a README touch-up. Each was test-first.
+
+- C7+C8: debug only with `REDACTOR_DEBUG=1`; every `print` of content or filenames removed.
+- C1-C3: per-request temp dir outside `static/`, deleted in `finally`; extension allowlist before any write; outputs under random 32-hex ids served only from `OUTPUT_FOLDER`; all formats serve redacted output; odd filenames and non-UTF-8 text handled. Real two-thread race tests.
+- C4: `templates/error.html`; 500/400/413/404/405 pages with an 8-hex error ID, traceback logged as text under that ID, no message/path/filename in the page. Found and fixed a Windows file-handle leak that left the upload on disk after a failed PDF parse (cleanup now retries).
+- C5+C6: `services/img.py` no longer has the XOR scheme, the `mysecretkey` key, the tile grid or their helpers. `redact_regions()` merges all boxes into one mask, fills opaque black in one pass, and the image is saved once; overlapping boxes stay redacted. DOCX embedded images still go through it (tested). Side effect: the old PIL-based step ignored EXIF orientation while the detectors did not; both now use OpenCV.
+- Mutation/falsification checks were run for the race and error-page tests, and skipped for C5+C6 by request. Last full run: 98 passed, 2 failed (the known requirements split and a wrong threshold in my own new test, fixed; that file alone then passed 8/8). No second full run was done.
+- Not fixed, noted: output expiry is lazy (see the README entry). JPEG output is lossy, so pixels at a box edge can soften.
 
 ### 2026-09-20 — README rewrite
 Commit: `e549e7c`
@@ -101,7 +112,7 @@ Commits: `ba72258`, `9381492`, `6a926fb`, `6bdc6a7`, `8792df3`
 
 ## Decisions
 
-- **Image redaction is permanent.** Redacted regions are destroyed, not obscured. No reversible XOR-style scheme.
+- **Image redaction is permanent.** Redacted regions are destroyed, not obscured. No reversible XOR-style scheme. (Implemented 2026-09-20.)
 - **Line endings are not being renormalized.** `core.autocrlf` is true on this Windows machine and some files are committed with CRLF. Existing files stay as they are. The only rules added are `* text=auto`, the binary markers, and forced LF for files that run in Linux containers.
 - **Hosting target is a free student deployment.** This drives the small-runtime goal: onnxruntime instead of torch, and a lean container.
 - **Licence is undecided (AGPL vs MIT).** Open question. Resolve it before publishing, and check the dependencies and datasets it interacts with.
