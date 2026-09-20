@@ -116,3 +116,7 @@ Commits: `ba72258`, `9381492`, `6a926fb`, `6bdc6a7`, `8792df3`
 - **Line endings are not being renormalized.** `core.autocrlf` is true on this Windows machine and some files are committed with CRLF. Existing files stay as they are. The only rules added are `* text=auto`, the binary markers, and forced LF for files that run in Linux containers.
 - **Hosting target is a free student deployment.** This drives the small-runtime goal: onnxruntime instead of torch, and a lean container.
 - **Licence is undecided (AGPL vs MIT).** Open question. Resolve it before publishing, and check the dependencies and datasets it interacts with.
+
+### 2026-09-20 — C9 and C12
+- C9: `pdf.py` now inserts the processed image at every rect from `page.get_image_rects(xref)` (images with no rects are skipped) instead of `extract_image(0)` / `[0]`, which crashed. Test: `tests/test_c9_pdf_images.py`.
+- C12: `ocrBlur.py` unpacks `(text, count)` from `redact_patterns()` and redacts only when count is non-zero. Test: `tests/test_c12_ocr_blur.py`.

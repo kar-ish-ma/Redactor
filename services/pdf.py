@@ -71,12 +71,8 @@ def process_pdf_file(file_path, redact_ocr, redact_meta, redact_face, redact_lic
                     raise RuntimeError(f"Processed image file is empty: {processed_img_path}")
 
 
-                processed_img = fitz.Document(processed_img_path)
-                image_rect = page.get_image_rects(xref)[0]
-                redacted_page.insert_image(image_rect, stream=processed_img.extract_image(0)["image"])
-
-
-                processed_img.close()
+                for image_rect in page.get_image_rects(xref):
+                    redacted_page.insert_image(image_rect, filename=processed_img_path)
 
 
         output_fd, output_path = tempfile.mkstemp(suffix='.pdf', dir=work_dir)
