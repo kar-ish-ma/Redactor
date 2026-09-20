@@ -23,3 +23,23 @@ def test_record_emitted_and_leaks_nothing(env, monkeypatch, tmp_path):
     assert set(r["stage_durations_ms"]) == {"save", "redact", "publish"}
     for secret in SECRETS:
         assert secret not in raw
+
+
+def test_failed_run_logs_failure_with_matching_error_id(env, monkeypatch, tmp_path):
+    import app as app_module
+
+    log = tmp_path / "audit.jsonl"
+    monkeypatch.setenv("REDACTOR_AUDIT_LOG", str(log))
+
+    def boom(_text):
+        raise RuntimeError("boom " + SECRETS[0])
+
+    monkeypatch.setattr(app_module, "redact_text", boom)
+    resp = upload(env.client(), "notes.txt", b"hello")
+    assert resp.status_code == 500
+
+    raw = log.read_text()
+    (r,) = [json.loads(line) for line in raw.splitlines()]
+    assert r["success"] is False and r["run_id"] is None
+    assert r["error_id"] and r["error_id"] in resp.get_data(as_text=True)
+    assert SECRETS[0] not in raw
